@@ -7,7 +7,7 @@
 # IOU Money Splitter - Group 2 
 
 ## Source Code
-All of the project's source code is organized within the `src/` folder for backend and desktop Java code, and the `frontend/` folder for the web interface. 
+All of the project's source code is organized within the `src/` folder for backend and client Java code, and the `frontend/` folder for the web interface. 
 To help navigate the codebase, the software is structured into modules following the **Model-View-Controller (MVC)** architectural pattern. In MVC, **Models** store the data and business rules, **Views** render what the user sees, and **Controllers** handle user interactions and route requests:
 ### 1. `src/main/java/splitter/shared/` (Shared Data Models & Utilities)
 This package contains code used by both the client and the server so that both sides agree on the format of messages and data:
@@ -27,9 +27,8 @@ The server runs in the background and acts as the central coordinator for all us
   * `AuthGuard.java`: Verifies user tokens so unauthorized users cannot view or modify private group data.
   * `GroupLockManager.java`: Prevents race conditions when multiple users take action at the same time.
 * **`SimpleJson.java`**: A lightweight, dependency-free JSON parser and serializer written to convert server data to and from web-standard JSON strings.
-### 3. `src/main/java/splitter/client/` (Desktop Client & UI Models)
+### 3. `src/main/java/splitter/client/` (Client & UI Models)
 Contains the client-side MVC implementation:
-* **`ClientMain.java`**: The entry point for running the standalone Java client.
 * **`model/`**: Tracks local UI state (e.g., `SessionModel.java` holds the current login, `ConnectionModel.java` monitors network status, `BillFormModel.java` manages the create-bill input form).
 * **`controller/`**: Translates user button clicks and form inputs into server calls (`AppController.java`, `BillActionController.java`, `GroupAdminController.java`, `ServerConnection.java`).
 * **`view/`**: Renders screens and dialogs (e.g., `HomeView.java`, `GroupView.java`, `CreateBillView.java`, `MemberListView.java`).

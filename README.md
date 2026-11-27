@@ -6,12 +6,9 @@
 
 # IOU Money Splitter - Group 2 
 
-*Write this README for a classmate who is not familiar with your project or your tech stack. Don't assume they know your tools, libraries, or terminology.*
-
 ## Source Code
-
-*Which folder contains all of the source code, and how is it organized? Explain it so that a classmate who is not familiar with your project or your tech stack can find their way around. The source code should be well documented.*
-All the source code is contained within the src folder. 
+All of the project's source code is organized within the `src/` folder for backend and desktop Java code, and the `frontend/` folder for the web interface. 
+To help navigate the codebase, the software is structured into modules following the **Model-View-Controller (MVC)** architectural pattern. In MVC, **Models** store the data and business rules, **Views** render what the user sees, and **Controllers** handle user interactions and route requests:
 
 ## Installation
 

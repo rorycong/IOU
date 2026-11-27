@@ -235,7 +235,7 @@ npm run build
 
 ### Code Coverage
 Code coverage is measured using JaCoCo (Java Code Coverage library) integrated into the test pipeline, evaluating our test suite against the compiled bytecode.
-# Project Coverage Summary
+#### Project Coverage Summary
 
 | Package / Module | Line Coverage | Branch Coverage | Description / Notes |
 | --- | :---: | :---: | --- |

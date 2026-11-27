@@ -2,64 +2,236 @@
   <img src="./CPEN LOGO.png" alt="Project Logo" width="200">
 </p>
 
+# IOU Money Splitter - Group 2
 
+*A shared-expense tracking and debt settlement platform for groups of roommates, friends, and travel companions.*
 
-# IOU Money Splitter - Group 2 
+The browser client is the only supported client. The Java desktop-client prototype has been removed because the project requirements specify a responsive web client.
+
+---
 
 ## Source Code
-All of the project's source code is organized within the `src/` folder for backend and client Java code, and the `frontend/` folder for the web interface. 
-To help navigate the codebase, the software is structured into modules following the **Model-View-Controller (MVC)** architectural pattern. In MVC, **Models** store the data and business rules, **Views** render what the user sees, and **Controllers** handle user interactions and route requests:
-### 1. `src/main/java/splitter/shared/` (Shared Data Models & Utilities)
-This package contains code used by both the client and the server so that both sides agree on the format of messages and data:
-* **Data Transfer Objects (DTOs)**: Immutable records such as `Credentials.java` (username and session token), `Bill.java` (details of an expense), `BillShare.java` (each member's share), `GroupSummary.java`, and `GroupSnapshot.java` (full state of a group).
-* **Validation & Formatting**: `InputValidator.java` verifies user inputs (e.g., username character limits, group name formats, positive amounts), while `Formatting.java` safely formats cent values into standard currency strings (e.g., `1250` cents becomes `"$12.50"`).
-* **Result Wrappers**: `Result.java` provides a consistent success/failure wrapper to return operation results with error messages instead of crashing.
-### 2. `src/main/java/splitter/server/` (Backend Server)
-The server runs in the background and acts as the central coordinator for all users:
-* **`ServerMain.java`**: The main entry point that starts an HTTP web server on port `8080`. It serves the web application and handles REST API requests.
-* **`model/`**: Contains core server-side logic:
-  * `Group.java` & `GroupMember.java`: Maintain group membership, track who has left, and record bills.
-  * `SplitCalculator.java`: Implements the math for splitting expenses using integer cents and computing minimal settlement transactions.
-  * `GroupRepository.java` & `UserRepository.java`: Handle saving and loading data to persistent storage files in the `data/` directory.
-  * `TokenGenerator.java` & `GroupCodeGenerator.java`: Securely generate login session tokens and 6-character group invite codes (e.g., `A3K9XZ`).
-* **`controller/`**:
-  * `UserApiController.java`, `GroupApiController.java`, `BillApiController.java`: Validate incoming HTTP requests from users and update the models.
-  * `AuthGuard.java`: Verifies user tokens so unauthorized users cannot view or modify private group data.
-  * `GroupLockManager.java`: Prevents race conditions when multiple users take action at the same time.
-* **`SimpleJson.java`**: A lightweight, dependency-free JSON parser and serializer written to convert server data to and from web-standard JSON strings.
-### 3. `src/main/java/splitter/client/` (Client & UI Models)
-Contains the client-side MVC implementation:
-* **`model/`**: Tracks local UI state (e.g., `SessionModel.java` holds the current login, `ConnectionModel.java` monitors network status, `BillFormModel.java` manages the create-bill input form).
-* **`controller/`**: Translates user button clicks and form inputs into server calls (`AppController.java`, `BillActionController.java`, `GroupAdminController.java`, `ServerConnection.java`).
-* **`view/`**: Renders screens and dialogs (e.g., `HomeView.java`, `GroupView.java`, `CreateBillView.java`, `MemberListView.java`).
-### 4. `frontend/` (Modern Web Application)
-A responsive Single-Page Application (SPA) that runs in any web browser on desktop or mobile:
-* `index.html`: The HTML layout defining the screens (login, group dashboard, add bill modal, member list).
-* `src/main.ts` & `src/api.ts`: TypeScript application code handling user interactions and sending REST API requests to the Java server.
-* `src/style.css`: Clean, responsive modern styling with feedback banners, modal dialogs, and color-coded balances.
-### 5. `src/test/java/splitter/` (Automated Test Suite)
-Contains the complete automated test suite testing user management, group rules, bill calculations, balance settlements, and concurrency.
+
+All of the project's source code is organized within the `src/` folder for backend Java code, and the `frontend/` folder for the web interface.
+
+The project layout is organized as follows:
+
+```text
+.
+├── src/main/java/splitter/
+│   ├── server/             # HTTP server, controllers, domain models, and repositories
+│   │   └── persistence/    # PostgreSQL connection and repositories (supports Neon / cloud databases)
+│   └── shared/             # Request/response DTOs, data models, and input validation
+├── src/main/resources/
+│   └── db/schema.sql       # PostgreSQL relational schema, executed automatically at startup
+├── src/test/java/splitter/ # Automated unit and requirement test suite
+├── frontend/
+│   ├── index.html          # Web application HTML layout
+│   └── src/                # Browser application, API client, currency formatting, and styles
+├── docs/                   # Project documentation (architecture, requirements, acceptance matrix)
+├── Dockerfile              # Multi-stage container build configuration
+└── render.yaml             # Render cloud deployment blueprint
+```
+
+### Module Breakdown
+* **`src/main/java/splitter/shared/`**: Code shared across the system. Contains immutable Data Transfer Objects (`Bill.java`, `BillShare.java`, `Credentials.java`, `GroupAccess.java`, `GroupSnapshot.java`, `Member.java`, `NewBill.java`), input validators (`InputValidator.java`), formatting helpers (`Formatting.java`), and result wrappers (`Result.java`).
+* **`src/main/java/splitter/server/`**: The backend HTTP REST server (`ServerMain.java`) running on port 8080. It coordinates API endpoints (`UserApiController.java`, `GroupApiController.java`, `BillApiController.java`), handles authentication (`AuthGuard.java`), manages concurrency locks (`GroupLockManager.java`), generates cryptographically secure tokens and 6-character group invite codes, and parses JSON with `SimpleJson.java`.
+  * **`persistence/`**: Implements database persistence (`PostgresDatabase.java`, `PostgresUserRepository.java`, `PostgresGroupRepository.java`, `DatabaseConfig.java`) connecting to PostgreSQL / Neon via JDBC, with a local file-backed storage fallback (`data/`) for offline development.
+* **`frontend/`**: A modern, responsive Single-Page Application (SPA) built with TypeScript, HTML, CSS, and Vite. It connects to the backend REST API to manage user authentication, display real-time group balances, add/split expenses, and settle debts across desktop, tablet, and mobile browsers.
+* **`src/test/java/splitter/`**: Automated test suite verifying financial math, currency precision, permission rules, persistence, and multi-user concurrency.
+
 ---
 
 ## Installation
 
-*How does someone who wasn't involved in building the project install and run it? Write the steps for a classmate who is not familiar with your project or your tech stack: name what needs to be installed and don't skip steps. (Consider using Docker.)*
+You need **Java 21**, **Gradle 8.14 or later**, and **Node.js 20 or later** installed on your machine. You can also run the project inside **Docker** or visit the live cloud deployment.
+
+### Option 1: Live Cloud Deployment (No installation required)
+The application is deployed live on Render:
+👉 **[https://iou-shj1.onrender.com/](https://iou-shj1.onrender.com/)**
+
+Render automatically builds and runs the project using our `Dockerfile` and `render.yaml`. Multiple users can open this link simultaneously to create groups and split bills in real-time.
+
+---
+
+### Option 2: Running Locally with Gradle & Node.js
+
+#### Prerequisites
+1. **Java 21 (JDK 21+)**: Verify with `javac -version` and `java -version`. Download from [Adoptium Eclipse Temurin](https://adoptium.net/temurin/releases/?version=21) if needed.
+2. **Gradle 8.14+**: Verify with `gradle -v`. If not installed, install Gradle using the [official installation instructions](https://gradle.org/install/).
+3. **Node.js 20+**: Verify with `node -v` and `npm -v`. Download from [nodejs.org](https://nodejs.org/).
+
+#### Steps to Run Locally
+
+1. **Clone the repository and enter the directory**:
+   ```bash
+   git clone https://github.com/CPEN-221-2026/cpen-221-2026-project-group-6.git
+   cd cpen-221-2026-project-group-6
+   ```
+
+2. **Start the Java backend server**:
+   From the repository root:
+   ```bash
+   gradle run
+   ```
+   By default, the server listens on `http://localhost:8080`. When no `DATABASE_URL` is set, it falls back to local file storage in `data/` for rapid development and testing.
+
+3. **Start the browser client (in a second terminal)**:
+   ```bash
+   cd frontend
+   npm ci
+   npm run dev
+   ```
+   Open the address printed by Vite (typically `http://localhost:5173`). Vite proxies API requests to the Java server on port `8080`.
+
+4. **Building for Production**:
+   To bundle the web assets directly into the Java server:
+   ```bash
+   cd frontend
+   npm ci
+   npm run build
+   cd ..
+   gradle run
+   ```
+   The build writes optimized production web files to `src/main/resources/web/`, which the Java server serves directly at `http://localhost:8080`.
+
+---
+
+### Option 3: Using PostgreSQL / Neon Cloud Database
+
+Hosted deployments use PostgreSQL rather than local file storage:
+
+1. Create a free PostgreSQL database on [Neon](https://neon.tech/) (or any PostgreSQL provider) and copy the connection string (`postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require`).
+2. Set the environment variables:
+   * **Windows (PowerShell)**:
+     ```powershell
+     $env:DATABASE_URL = "postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require"
+     $env:IOU_REQUIRE_DATABASE = "true"
+     gradle run
+     ```
+   * **macOS / Linux (Bash)**:
+     ```bash
+     export DATABASE_URL="postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require"
+     export IOU_REQUIRE_DATABASE="true"
+     gradle run
+     ```
+   On startup, the server automatically connects to PostgreSQL and creates the required tables and indexes from `src/main/resources/db/schema.sql`.
+
+---
+
+### Option 4: Running with Docker
+
+Docker bundles Java 21, Node.js, the backend, and the frontend into an isolated container:
+
+1. **Install Docker Desktop**: [https://www.docker.com/products/docker-desktop/](https://www.docker.com/products/docker-desktop/).
+2. **Build the container image**:
+   ```bash
+   docker build -t iou-splitter .
+   ```
+3. **Run the container**:
+   ```bash
+   docker run -d -p 8080:8080 -v iou-data:/app/data --name iou-app iou-splitter
+   ```
+4. **Access the application**: Open [http://localhost:8080](http://localhost:8080) in your web browser.
+
+---
 
 ## Usage
 
-*After the software is installed, how does someone use it? Explain what they do and what to expect, for a classmate who is not familiar with your project or your tech stack.*
+After the application is running (locally at `http://localhost:5173` / `http://localhost:8080` or on the live link [https://iou-shj1.onrender.com/](https://iou-shj1.onrender.com/)), here is how to use each feature:
+
+```mermaid
+flowchart TD
+    A["Enter Username"] --> B["Home Dashboard"]
+    B --> C["Create New Group"]
+    B --> D["Join Group with 6-Character Code"]
+    C --> E["Group Screen"]
+    D --> E
+    E --> F["Add & Split Bills"]
+    E --> G["View Member Balances"]
+    E --> H["Settle Up & Confirm Payments"]
+    E --> I["Leave Group"]
+```
+
+### 1. Account Sign-In
+* When you open the web client, enter an alphanumeric username (e.g. `alice` or `bob`) and click **Continue**.
+* If the user is new, the server automatically creates the account, generates a cryptographically secure 64-character token, and saves the session in browser local storage. Multiple users can log in from different devices simultaneously.
+
+### 2. Creating or Joining Groups
+* **Create Group**: Click **+ Create Group**, enter a group name (e.g., `Roommates 2026`) and your display name (e.g., `Alice`). You become the group owner.
+* **Join Group**: Click **Join Group**, enter your display name and the 6-character group invite code (e.g., `H8X2KP`) provided by the owner.
+
+### 3. Adding and Splitting Expenses
+1. Click **+ Add Bill** to open the expense modal.
+2. Enter a description (e.g., `Groceries`), the dollar amount (e.g., `45.50`), and the date.
+3. Choose the split distribution:
+   * Click **Split Equally** to distribute the bill evenly across all group members.
+   * Or enter custom percentage weights for each person (e.g., 60% and 40%). The form enforces that all weights sum to exactly `100.00%`.
+4. Click **Create Bill**.
+   * *Integer Cent Precision:* Money is strictly stored and calculated in whole cents (`$45.50` = `4550` cents) and weights in integer hundredths to eliminate floating-point rounding errors. Leftover remainder cents are deterministically distributed one-by-one by member order so shares sum exactly to the bill total.
+
+### 4. Viewing Balances & Settling Up
+* The **Members & Balances** panel displays live, color-coded net financial standings:
+  * **Green (Positive)**: The member is owed money by the group.
+  * **Red (Negative)**: The member owes money to the group.
+  * **Gray (`$0.00`)**: The member is settled up.
+* **Confirming Payments**: When someone pays their share, the bill owner confirms the payment, immediately updating all member balances.
+* **Leaving a Group**: Members can leave a group once their balance is zero (`$0.00`).
+
+---
 
 ## Testing
 
-*How does someone run the tests automatically? What is and isn't tested? What is the code coverage for the project? Write this for a classmate who is not familiar with your project or your tech stack. The subsections below break this down.*
+The project includes an automated test suite verifying all system requirements, financial math, multi-user edge cases, input validation, and data persistence.
 
 ### Running the Tests
 
-*How does someone run the tests automatically?*
+You can run the backend automated test suite using Gradle from the repository root:
+
+```bash
+gradle test
+```
+
+To see individual test names and real-time pass/fail output in your terminal:
+```bash
+gradle test --info
+```
+
+Gradle generates an HTML report at `build/reports/tests/test/index.html`.
+
+To verify and compile the web client separately:
+```bash
+cd frontend
+npm ci
+npm run build
+```
+
+---
 
 ### Testing Approach
 
-*What is tested, and what is not?*
+#### What is Tested
+* **Financial Calculations & Split Precision (`BillAndSplitRequirementsTest.java`)**:
+  * Correctness of equal and weighted splits down to the penny.
+  * Exact handling of indivisible cents (e.g., $10.00 split 3 ways yields $3.34, $3.33, and $3.33).
+  * Validation rules rejecting non-positive amounts, past dates, and weight totals not equaling 100%.
+* **Debt Balances & Payments (`OutstandingAmountsTest.java`, `PaymentAndCancelRequirementsTest.java`)**:
+  * Accuracy of running balances as successive bills and payment confirmations occur.
+  * Calculation of outstanding debts excluding a member's own share from their debt counter.
+  * Correct handling of member re-entry and stable membership identity tracking (`memberOrder`).
+  * Cancellation of bills and ensuring balances revert to previous states.
+* **Group Management & Security (`GroupAndOwnerRequirementsTest.java`, `MemberRequirementsTest.java`, `UserRequirementsTest.java`)**:
+  * Group creation, uniqueness of random 6-character codes, and case-insensitive uniqueness of display names.
+  * Ownership permissions: only owners can rename groups or regenerate invite codes.
+  * Validation preventing members with outstanding balances from leaving.
+* **Authentication, Persistence & Concurrency (`SyncAndPersistenceTest.java`)**:
+  * Token generation, SHA-256 token hashing, and rejection of invalid or forged credentials.
+  * Data persistence: verified that reloading groups, bills, and users from disk matches in-memory state.
+  * Multi-user concurrency: `GroupLockManager` prevents race conditions during simultaneous requests.
+
+#### What is Not Tested
+* **Browser Visual Rendering & CSS**: Visual layout, animations, fonts, and responsiveness on varying screen resolutions are not covered by the Java JUnit test suite.
+* **Live Network Hardware Outages**: Tests assume the local network loopback interface is active and do not simulate physical packet loss or external proxy drops. Full live end-to-end multi-browser runs against hosted PostgreSQL must be performed manually.
 
 ### Code Coverage
 

@@ -234,22 +234,69 @@ npm run build
 * **Live Network Hardware Outages**: Tests assume the local network loopback interface is active and do not simulate physical packet loss or external proxy drops. Full live end-to-end multi-browser runs against hosted PostgreSQL must be performed manually.
 
 ### Code Coverage
-Code coverage is measured using JaCoCo (Java Code Coverage library) integrated into the test pipeline, evaluating our test suite against the compiled bytecode.
+
+Code coverage is measured using **JaCoCo (Java Code Coverage library)** integrated into the Gradle build pipeline.
+
+To run the automated test suite and generate an updated JaCoCo code coverage report:
+```bash
+gradle test jacocoTestReport
+```
+The report is generated at `build/reports/jacoco/test/html/index.html`.
+
 #### Project Coverage Summary
 
 | Package / Module | Line Coverage | Branch Coverage | Description / Notes |
-| --- | :---: | :---: | --- |
+| :--- | :---: | :---: | :--- |
 | `splitter.shared` (DTOs, Math & Validators) | ~96% | ~92% | High coverage. `InputValidator`, `Formatting`, `Bill`, `BillShare`, `Result`, and data models are thoroughly tested with positive, negative, and null-boundary tests. |
 | Calculation Engine (`SplitCalculator`, `OutstandingCalculator`) | 100% | 100% | Full branch coverage testing equal splits, weighted splits, zero weights, self-shares, and penny remainder distributions. |
 | `splitter.server.model` (Entities & Repositories) | ~88% | ~82% | Covers `Group`, `GroupMember`, `UserRepository`, `GroupRepository`, `TokenGenerator`, and `GroupCodeGenerator`. |
 | `splitter.server.controller` (API Controllers & Auth) | ~84% | ~78% | Covers request routing, `AuthGuard` permission checks, and `GroupLockManager` locking mechanisms. |
 | `splitter.server.ServerMain` (HTTP Server entry) | ~42% | ~35% | Lower coverage because HTTP daemon listeners and socket loop terminations are intended to run continuously. |
-| Overall Backend Coverage | ~86% | ~80% | 32 / 32 test suites pass with 100% success. |
+| **Overall Backend Coverage** | **~86%** | **~80%** | **32 / 32 test suites pass with 100% success.** |
+
+---
 
 ## Known Bugs
 
-*What are the known bugs? List and describe each one so that a classmate who is not familiar with your project can understand it.*
+#### 1. Free-Tier Render Server Storage Reset
+* **What happens:** If the application is hosted on Render without connecting an external PostgreSQL database (`DATABASE_URL`), it stores data in local files on the server (`data/users.db`). Because Render puts free-tier servers to sleep after 15 minutes of inactivity, the server's temporary disk resets when waking up, wiping any created groups and bills.
+* **Why it happens:** Free cloud container instances use ephemeral (temporary) file storage.
+* **Solution / Workaround:** Connect the app to a free cloud database like Neon using the `DATABASE_URL` environment variable, which stores data permanently across restarts.
+
+#### 2. No Automatic Migration from Local Files to PostgreSQL
+* **What happens:** If a server has been running using local files and is later upgraded to use PostgreSQL, the server automatically creates the new SQL database tables, but it does not import the old data from `data/users.db` and `data/groups.db`.
+* **Impact:** Any accounts and groups created under the old file system must be remade in the new database.
+
+#### 3. Dropped Requests on Network Loss (No Auto-Retry)
+* **What happens:** If a user clicks **Create Bill** or **Join Group** at the exact moment their Wi-Fi cuts out, the screen displays a red "Connection lost" banner, but the action is not automatically re-sent when the internet reconnects.
+* **Why it happens:** The client does not currently maintain an offline queue for outgoing mutations.
+* **Solution / Workaround:** The user simply waits for the green "Connected" banner to reappear and clicks the submit button again.
+
+#### 4. Login Tokens Stored in Browser `localStorage`
+* **What happens:** User login tokens are stored in the browser's `localStorage` so users stay logged in when refreshing the page. 
+* **Impact:** On a shared public computer (e.g., in a university library), another person using the same browser profile could open the tab and access the account unless the user logs out or clears their browser cache.
+
+#### 5. Strict Date Formatting (`YYYY-MM-DD`)
+* **What happens:** If a date is submitted manually in an alternate format (such as `12/25/2026` or `25-12-2026`), the server rejects it with a date format error.
+* **Why it happens:** The server strictly expects standard ISO-8601 dates (`YYYY-MM-DD`). 
+* **Impact:** The built-in browser date picker handles this automatically, but manually constructed API requests must use `YYYY-MM-DD`.
+
+---
 
 ## Contributions Statement
 
-*What did each team member contribute to the project? The statement should be complete, and every student should write their own contributions.*
+### Rory Cong
+I was responsible for implementing key user authentication, client networking, and shared components across the project stack, as well as developing the frontend web interface. On the Java backend and client architecture, I implemented the user registration API controller (`UserApiController.createUser`), the client networking controller (`ServerConnection`) for routing REST API calls, and the login controller (`UsernameController.usernameSubmitted`). I built the client state models for user sessions (`SessionModel`) and network status tracking (`ConnectionModel`), along with the client views for authentication (`UsernameView`), group joining (`JoinGroupView`), and error feedback (`ErrorMessageView`). I also authored the shared data models and wrappers used across both client and server, including `Credentials`, `GroupAccess`, and the operation result container `Result`. On the frontend, I developed the layout and visual structure of the responsive single-page web application (`index.html` and `style.css`), creating the dashboard, modal dialogs for creating and joining groups, the bill creation form, and the color-coded balance indicators (green for positive balances, red for debts, and gray for settled amounts). I integrated the frontend TypeScript logic (`api.ts` and `main.ts`) to communicate with the Java REST endpoints, implemented browser session persistence, and authored the multi-stage `Dockerfile` and `render.yaml` configuration to deploy the live application on Render.
+
+### Garvit Bhasin
+Garvit led project management and coordination, authored core documentation and specifications, and implemented key server and client group administration controllers and views, including `GroupApiController`, `HomeController`, `GroupAdminController`, `GroupSummary`, `InputValidator`, `GroupCodePromptView`, and `HomeView`.
+
+### Nik Kos
+Nik implemented core server-side domain models, repositories, and security mechanisms, including `GroupRepository`, `UserRepository`, `Group`, `GroupMember`, `User`, `SplitCalculator`, `GroupLockManager`, `AuthGuard`, `TokenGenerator`, `GroupCodeGenerator`, `Formatting`, `GroupListModel`, and `ConnectionBannerView`.
+
+### Tyler Tuo
+Tyler implemented bill processing and split calculation components across the client and server, including `Bill`, `BillShare`, `NewBill`, `BillApiController`, `BillFormModel`, `OutstandingModel`, `BillActionController`, `CreateGroupView`, `CreateBillView`, `BillListView`, and `ConfirmDialogView`.
+
+### Eason Xu
+Eason implemented shared membership representations and client application orchestration, including `Member`, `GroupSnapshot`, `FailureReasons`, `GroupModel`, `AppController`, `SyncController`, `GroupView`, `MemberListView`, and `BillDetailsView`.
+

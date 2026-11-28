@@ -10,9 +10,9 @@ import java.util.Optional;
 /**
  * A bill submitted by a client before shares are calculated.
  *
- * <p>This is message data shared by the client and the server. The client's {@code BillFormModel}
- * builds it from a validated form, and the server's {@code BillApiController} receives it,
- * validates it again (the server never trusts the client's checks), and hands the weights to the
+ * <p>This is message data used by both the client and the server. The browser builds it from
+ * the Create Bill form, and the server's {@code BillApiController} receives it, validates it
+ * again (the server never trusts the client's checks), and passes the weights to the
  * {@code SplitCalculator} to produce shares. Instances are immutable.
  *
  * <p>Money is in integer cents and weights are in integer hundredths, never floating point
@@ -28,14 +28,14 @@ public final class NewBill {
      * Creates a submitted bill.
      *
      * <p>The weights map is copied, so later changes to the map passed in do not affect this
-     * bill. The copy keeps the iteration order of the map passed in, which should be member list
-     * order.
+     * bill. The copy keeps the iteration order of the map passed in. The server does not rely
+     * on that order: it rebuilds the weights in member list order itself.
      *
      * @param description       what the bill is for; not null (it may still be rejected later,
      *                          for example if it is blank)
      * @param totalCents        the total amount in cents
      * @param weightsHundredths each member's weight in hundredths, keyed by the member's name in
-     *                          the group, in member list order
+     *                          the group; not null
      * @param suggestedDate     the suggested pay-back date, or {@code null} for none
      * @throws NullPointerException if {@code description} or {@code weightsHundredths} is null
      */
@@ -67,7 +67,7 @@ public final class NewBill {
     /**
      * Returns each member's weight, keyed by member name.
      *
-     * @return an unmodifiable map of member name to weight in hundredths, in member list order
+     * @return an unmodifiable map of member name to weight in hundredths
      */
     public Map<String, Integer> getWeightsHundredths() {
         return weightsHundredths;

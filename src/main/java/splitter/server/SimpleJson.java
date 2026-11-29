@@ -7,12 +7,17 @@ import java.time.LocalDate;
 import java.util.*;
 
 /**
- * Lightweight JSON encoder and decoder for Splitter protocol.
- * Free of external dependencies.
+ * represents a lightweight json encoder and decoder for the splitter protocol free of external dependencies
  */
 public final class SimpleJson {
     private SimpleJson() {}
 
+    /**
+     * escapes special characters in a string for json encoding
+     *
+     * @param s the string to escape
+     * @return the escaped json string literal
+     */
     public static String escape(String s) {
         if (s == null) return "null";
         StringBuilder sb = new StringBuilder();
@@ -40,6 +45,12 @@ public final class SimpleJson {
         return sb.toString();
     }
 
+    /**
+     * serializes an object into its json string representation
+     *
+     * @param obj the object to serialize
+     * @return the json string representation
+     */
     public static String toJson(Object obj) {
         if (obj == null) return "null";
         if (obj instanceof String s) return escape(s);
@@ -69,14 +80,16 @@ public final class SimpleJson {
         }
 
         if (obj instanceof Member m) {
-            return "{\"name\":" + escape(m.getName()) +
+            return "{\"memberOrder\":" + m.getMemberOrder() +
+                    ",\"name\":" + escape(m.getName()) +
                     ",\"isOwner\":" + m.isOwner() +
                     ",\"hasLeft\":" + m.hasLeft() +
                     ",\"joinedAt\":" + m.getJoinedAt().toEpochMilli() + "}";
         }
 
         if (obj instanceof BillShare s) {
-            return "{\"memberName\":" + escape(s.getMemberName()) +
+            return "{\"memberOrder\":" + s.getMemberOrder() +
+                    ",\"memberName\":" + escape(s.getMemberName()) +
                     ",\"weightHundredths\":" + s.getWeightHundredths() +
                     ",\"shareCents\":" + s.getShareCents() +
                     ",\"isConfirmed\":" + s.isConfirmed() +
@@ -137,7 +150,10 @@ public final class SimpleJson {
     }
 
     /**
-     * Parses a JSON string into nested Map, List, String, Number, Boolean, or null.
+     * parses a json string into nested map, list, string, number, boolean, or null objects
+     *
+     * @param json the json string to parse
+     * @return the parsed object graph
      */
     public static Object parse(String json) {
         if (json == null) return null;

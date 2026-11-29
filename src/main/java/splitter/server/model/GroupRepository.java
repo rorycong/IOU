@@ -71,7 +71,8 @@ public class GroupRepository {
                         case "GROUP":
                             if (pendingBill != null && currentGroup != null) {
                                 currentGroup.getBills().add(new Bill(pendingBill.id, pendingBill.desc, pendingBill.total,
-                                        pendingBill.bowner, pendingBill.created, pendingBill.sdate, currentShares));
+                                        pendingBill.bowner, pendingBill.ownerUsername.isEmpty() ? null : pendingBill.ownerUsername,
+                                        pendingBill.ownerMemberOrder, pendingBill.created, pendingBill.sdate, currentShares));
                                 pendingBill = null;
                                 currentShares = new ArrayList<>();
                             }
@@ -93,13 +94,16 @@ public class GroupRepository {
                                 String mname = unescape(parts[2]);
                                 Instant joined = Instant.ofEpochMilli(Long.parseLong(parts[3]));
                                 boolean hasLeft = Boolean.parseBoolean(parts[4]);
-                                currentGroup.getAllMembers().add(new GroupMember(u, mname, joined, hasLeft));
+                                int memberOrder = parts.length > 5
+                                        ? Integer.parseInt(parts[5]) : currentGroup.getAllMembers().size();
+                                currentGroup.getAllMembers().add(new GroupMember(memberOrder, u, mname, joined, hasLeft));
                             }
                             break;
                         case "BILL":
                             if (pendingBill != null && currentGroup != null) {
                                 currentGroup.getBills().add(new Bill(pendingBill.id, pendingBill.desc, pendingBill.total,
-                                        pendingBill.bowner, pendingBill.created, pendingBill.sdate, currentShares));
+                                        pendingBill.bowner, pendingBill.ownerUsername.isEmpty() ? null : pendingBill.ownerUsername,
+                                        pendingBill.ownerMemberOrder, pendingBill.created, pendingBill.sdate, currentShares));
                                 pendingBill = null;
                                 currentShares = new ArrayList<>();
                             }
@@ -111,7 +115,11 @@ public class GroupRepository {
                                 String bowner = unescape(parts[4]);
                                 Instant created = Instant.ofEpochMilli(Long.parseLong(parts[5]));
                                 LocalDate sdate = parts[6].isEmpty() ? null : LocalDate.parse(parts[6]);
-                                pendingBill = new PendingBill(bid, desc, total, bowner, created, sdate);
+                                String ownerUsername = parts.length > 7 ? unescape(parts[7]) : "";
+                                int ownerMemberOrder = parts.length > 8 ? Integer.parseInt(parts[8])
+                                        : findMemberOrder(currentGroup, ownerUsername, bowner);
+                                pendingBill = new PendingBill(bid, desc, total, bowner, ownerUsername,
+                                        ownerMemberOrder, created, sdate);
                                 if (bid >= nextBillId.get()) {
                                     nextBillId.set(bid + 1);
                                 }
@@ -124,13 +132,16 @@ public class GroupRepository {
                             long shareCents = Long.parseLong(parts[3]);
                             boolean conf = Boolean.parseBoolean(parts[4]);
                             Instant confAt = parts[5].isEmpty() ? null : Instant.ofEpochMilli(Long.parseLong(parts[5]));
-                            currentShares.add(new BillShare(smember, weight, shareCents, conf, confAt));
+                            int shareMemberOrder = parts.length > 6 ? Integer.parseInt(parts[6])
+                                    : findMemberOrder(currentGroup, null, smember);
+                            currentShares.add(new BillShare(shareMemberOrder, smember, weight, shareCents, conf, confAt));
                             break;
                     }
                 }
                 if (pendingBill != null && currentGroup != null) {
                     currentGroup.getBills().add(new Bill(pendingBill.id, pendingBill.desc, pendingBill.total,
-                            pendingBill.bowner, pendingBill.created, pendingBill.sdate, currentShares));
+                            pendingBill.bowner, pendingBill.ownerUsername.isEmpty() ? null : pendingBill.ownerUsername,
+                            pendingBill.ownerMemberOrder, pendingBill.created, pendingBill.sdate, currentShares));
                 }
             } catch (Exception e) {
                 throw new StorageException("Failed to load group database", e);
@@ -138,19 +149,40 @@ public class GroupRepository {
         }
     }
 
+    private int findMemberOrder(Group group, String username, String memberName) {
+        if (group == null) return -1;
+        if (username != null && !username.isEmpty()) {
+            for (GroupMember member : group.getAllMembers()) {
+                if (member.getUsername().equalsIgnoreCase(username)
+                        && InputValidator.namesEqual(member.getName(), memberName)) {
+                    return member.getMemberOrder();
+                }
+            }
+        }
+        for (GroupMember member : group.getAllMembers()) {
+            if (InputValidator.namesEqual(member.getName(), memberName)) return member.getMemberOrder();
+        }
+        return -1;
+    }
+
     private static class PendingBill {
         final long id;
         final String desc;
         final long total;
         final String bowner;
+        final String ownerUsername;
+        final int ownerMemberOrder;
         final Instant created;
         final LocalDate sdate;
 
-        PendingBill(long id, String desc, long total, String bowner, Instant created, LocalDate sdate) {
+        PendingBill(long id, String desc, long total, String bowner, String ownerUsername,
+                    int ownerMemberOrder, Instant created, LocalDate sdate) {
             this.id = id;
             this.desc = desc;
             this.total = total;
             this.bowner = bowner;
+            this.ownerUsername = ownerUsername;
+            this.ownerMemberOrder = ownerMemberOrder;
             this.created = created;
             this.sdate = sdate;
         }
@@ -172,17 +204,21 @@ public class GroupRepository {
                                 g.getCurrentCode() + "\t" + g.getOwnerUsername() + "\n");
                         for (GroupMember m : g.getAllMembers()) {
                             writer.write("MEMBER\t" + m.getUsername() + "\t" + escape(m.getName()) + "\t" +
-                                    m.getJoinedAt().toEpochMilli() + "\t" + m.hasLeft() + "\n");
+                                    m.getJoinedAt().toEpochMilli() + "\t" + m.hasLeft() + "\t" +
+                                    m.getMemberOrder() + "\n");
                         }
                         for (Bill b : g.getBills()) {
                             String dstr = b.getSuggestedDate().map(LocalDate::toString).orElse("");
                             writer.write("BILL\t" + b.getId() + "\t" + escape(b.getDescription()) + "\t" +
                                     b.getTotalCents() + "\t" + escape(b.getBillOwnerMemberName()) + "\t" +
-                                    b.getCreatedAt().toEpochMilli() + "\t" + dstr + "\n");
+                                    b.getCreatedAt().toEpochMilli() + "\t" + dstr + "\t" +
+                                    escape(b.getBillOwnerUsername() == null ? "" : b.getBillOwnerUsername()) + "\t" +
+                                    b.getBillOwnerMemberOrder() + "\n");
                             for (BillShare s : b.getShares()) {
                                 String cstr = s.getConfirmedAt().map(inst -> String.valueOf(inst.toEpochMilli())).orElse("");
                                 writer.write("SHARE\t" + escape(s.getMemberName()) + "\t" + s.getWeightHundredths() + "\t" +
-                                        s.getShareCents() + "\t" + s.isConfirmed() + "\t" + cstr + "\n");
+                                        s.getShareCents() + "\t" + s.isConfirmed() + "\t" + cstr + "\t" +
+                                        s.getMemberOrder() + "\n");
                             }
                         }
                     }
@@ -219,7 +255,7 @@ public class GroupRepository {
         long gid = nextGroupId.getAndIncrement();
         String normalizedCode = InputValidator.normalizeGroupCode(code);
         List<GroupMember> members = new ArrayList<>();
-        members.add(new GroupMember(ownerUsername, ownerMemberName, Instant.now(), false));
+        members.add(new GroupMember(0, ownerUsername, ownerMemberName, Instant.now(), false));
         Group group = new Group(gid, name, normalizedCode, ownerUsername, members, new ArrayList<>());
         groupsById.put(gid, group);
         save();
@@ -271,7 +307,8 @@ public class GroupRepository {
     public synchronized void addMember(long groupId, String username, String memberName) {
         Group g = groupsById.get(groupId);
         if (g == null) throw new StorageException("Group not found: " + groupId);
-        g.getAllMembers().add(new GroupMember(username, memberName, Instant.now(), false));
+        int nextOrder = g.getAllMembers().stream().mapToInt(GroupMember::getMemberOrder).max().orElse(-1) + 1;
+        g.getAllMembers().add(new GroupMember(nextOrder, username, memberName, Instant.now(), false));
         save();
     }
 
@@ -299,7 +336,8 @@ public class GroupRepository {
         if (g == null) throw new StorageException("Group not found: " + groupId);
         long bid = nextBillId.getAndIncrement();
         Bill createdBill = new Bill(bid, bill.getDescription(), bill.getTotalCents(),
-                bill.getBillOwnerMemberName(), bill.getCreatedAt(), bill.getSuggestedDateValue(), bill.getShares());
+                bill.getBillOwnerMemberName(), bill.getBillOwnerUsername(), bill.getBillOwnerMemberOrder(),
+                bill.getCreatedAt(), bill.getSuggestedDateValue(), bill.getShares());
         // Bills are stored newest first (PER-6)
         g.getBills().add(0, createdBill);
         save();
@@ -314,7 +352,8 @@ public class GroupRepository {
             Bill b = bills.get(i);
             if (b.getId() == billId) {
                 Bill updated = new Bill(b.getId(), b.getDescription(), b.getTotalCents(),
-                        b.getBillOwnerMemberName(), b.getCreatedAt(), date, b.getShares());
+                        b.getBillOwnerMemberName(), b.getBillOwnerUsername(), b.getBillOwnerMemberOrder(),
+                        b.getCreatedAt(), date, b.getShares());
                 bills.set(i, updated);
                 save();
                 return true;
@@ -323,7 +362,7 @@ public class GroupRepository {
         return false;
     }
 
-    public synchronized boolean confirmShare(long groupId, long billId, String memberName, Instant when) {
+    public synchronized boolean confirmShare(long groupId, long billId, int memberOrder, Instant when) {
         Group g = groupsById.get(groupId);
         if (g == null) return false;
         List<Bill> bills = g.getBills();
@@ -333,8 +372,8 @@ public class GroupRepository {
                 List<BillShare> updatedShares = new ArrayList<>();
                 boolean found = false;
                 for (BillShare s : b.getShares()) {
-                    if (InputValidator.namesEqual(s.getMemberName(), memberName)) {
-                        updatedShares.add(new BillShare(s.getMemberName(), s.getWeightHundredths(),
+                    if (s.getMemberOrder() == memberOrder) {
+                        updatedShares.add(new BillShare(s.getMemberOrder(), s.getMemberName(), s.getWeightHundredths(),
                                 s.getShareCents(), true, when));
                         found = true;
                     } else {
@@ -343,10 +382,29 @@ public class GroupRepository {
                 }
                 if (found) {
                     Bill updated = new Bill(b.getId(), b.getDescription(), b.getTotalCents(),
-                            b.getBillOwnerMemberName(), b.getCreatedAt(), b.getSuggestedDateValue(), updatedShares);
+                            b.getBillOwnerMemberName(), b.getBillOwnerUsername(), b.getBillOwnerMemberOrder(),
+                            b.getCreatedAt(), b.getSuggestedDateValue(), updatedShares);
                     bills.set(i, updated);
                     save();
                     return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Compatibility helper used by older tests and local callers. */
+    public synchronized boolean confirmShare(long groupId, long billId, String memberName, Instant when) {
+        Group group = groupsById.get(groupId);
+        if (group == null) return false;
+        for (Bill bill : group.getBills()) {
+            if (bill.getId() == billId) {
+                for (BillShare share : bill.getShares()) {
+                    if (InputValidator.namesEqual(share.getMemberName(), memberName)) {
+                        int order = share.getMemberOrder();
+                        if (order < 0) return false;
+                        return confirmShare(groupId, billId, order, when);
+                    }
                 }
             }
         }
@@ -373,7 +431,7 @@ public class GroupRepository {
     private Group cloneGroup(Group g) {
         List<GroupMember> members = new ArrayList<>();
         for (GroupMember m : g.getAllMembers()) {
-            members.add(new GroupMember(m.getUsername(), m.getName(), m.getJoinedAt(), m.hasLeft()));
+            members.add(new GroupMember(m.getMemberOrder(), m.getUsername(), m.getName(), m.getJoinedAt(), m.hasLeft()));
         }
         List<Bill> bills = new ArrayList<>(g.getBills());
         return new Group(g.getId(), g.getName(), g.getCurrentCode(), g.getOwnerUsername(), members, bills);

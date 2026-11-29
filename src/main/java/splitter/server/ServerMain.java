@@ -10,13 +10,13 @@ import splitter.shared.*;
 import java.io.*;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.*;
 
 /**
- * Main HTTP server application: initializes controllers, handles HTTP endpoints,
- * and serves the responsive web interface.
+ * represents the main http server application that initializes controllers, binds http endpoints, and serves web assets
  */
 public class ServerMain {
     private final int port;
@@ -33,14 +33,28 @@ public class ServerMain {
     private final GroupApiController groupApiController;
     private final BillApiController billApiController;
 
+    /**
+     * constructs a server main instance listening on port 8080 with default data directory
+     */
     public ServerMain() {
         this(8080, Path.of("data"));
     }
 
+    /**
+     * constructs a server main instance on the specified port with default data directory
+     *
+     * @param port the network port to bind
+     */
     public ServerMain(int port) {
         this(port, Path.of("data"));
     }
 
+    /**
+     * constructs a server main instance on the specified port and data storage directory
+     *
+     * @param port the network port to bind
+     * @param dataDir the local directory for persistence files
+     */
     public ServerMain(int port, Path dataDir) {
         this.port = port;
         this.dataDir = dataDir;
@@ -59,8 +73,18 @@ public class ServerMain {
         this.billApiController = new BillApiController(authGuard, groupRepository, new SplitCalculator(), lockManager);
     }
 
+    /**
+     * starts the http server and registers all api route handlers and static asset contexts
+     *
+     * @throws IOException if the server socket cannot be bound
+     */
     public void start() throws IOException {
         server = HttpServer.create(new InetSocketAddress(port), 0);
+
+        server.createContext("/api/health", exchange -> {
+            sendCors(exchange);
+            sendJson(exchange, 200, Result.ok(Map.of("status", "ok")));
+        });
 
         server.createContext("/api/user/create", exchange -> handlePost(exchange, body -> {
             String username = (String) body.get("username");
@@ -114,7 +138,9 @@ public class ServerMain {
             String desc = (String) billMap.get("description");
             long total = ((Number) billMap.get("totalCents")).longValue();
             String dateStr = (String) billMap.get("suggestedDate");
-            LocalDate date = (dateStr != null && !dateStr.isEmpty()) ? LocalDate.parse(dateStr) : null;
+            Result<LocalDate> parsedDate = InputValidator.parseOptionalDate(dateStr);
+            if (!parsedDate.isSuccess()) return Result.fail(parsedDate.getFailureReason());
+            LocalDate date = parsedDate.getData();
             @SuppressWarnings("unchecked")
             Map<String, Object> rawWeights = (Map<String, Object>) billMap.get("weightsHundredths");
             Map<String, Integer> weights = new LinkedHashMap<>();
@@ -131,15 +157,20 @@ public class ServerMain {
             GroupAccess access = extractGroupAccess(body);
             long billId = ((Number) body.get("billId")).longValue();
             String dateStr = (String) body.get("newDate");
-            LocalDate newDate = (dateStr != null && !dateStr.isEmpty()) ? LocalDate.parse(dateStr) : null;
+            Result<LocalDate> parsedDate = InputValidator.parseOptionalDate(dateStr);
+            if (!parsedDate.isSuccess()) return Result.fail(parsedDate.getFailureReason());
+            LocalDate newDate = parsedDate.getData();
             return billApiController.changeSuggestedDate(access, billId, newDate);
         }));
 
         server.createContext("/api/bill/confirm-payment", exchange -> handlePost(exchange, body -> {
             GroupAccess access = extractGroupAccess(body);
             long billId = ((Number) body.get("billId")).longValue();
-            String memberName = (String) body.get("memberName");
-            return billApiController.confirmPayment(access, billId, memberName);
+            Object memberOrder = body.get("memberOrder");
+            if (memberOrder instanceof Number number) {
+                return billApiController.confirmPayment(access, billId, number.intValue());
+            }
+            return billApiController.confirmPayment(access, billId, (String) body.get("memberName"));
         }));
 
         server.createContext("/api/bill/cancel", exchange -> handlePost(exchange, body -> {
@@ -161,12 +192,20 @@ public class ServerMain {
         System.out.println("Shared Expense Splitter server listening on port " + port);
     }
 
+    /**
+     * stops the http server process
+     */
     public void stop() {
         if (server != null) {
             server.stop(0);
         }
     }
 
+    /**
+     * returns the port number the server is listening on
+     *
+     * @return the bound port number
+     */
     public int getPort() {
         return server != null ? server.getAddress().getPort() : port;
     }
@@ -194,26 +233,21 @@ public class ServerMain {
             if (body == null) body = Collections.emptyMap();
 
             Result<?> result = action.execute(body);
-            String jsonResp = SimpleJson.toJson(result);
-
-            sendCors(exchange);
-            byte[] bytes = jsonResp.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
-            exchange.sendResponseHeaders(200, bytes.length);
-            try (OutputStream os = exchange.getResponseBody()) {
-                os.write(bytes);
-            }
+            sendJson(exchange, 200, result);
         } catch (Exception e) {
             // GEN-13: The server shall not terminate with an unhandled exception as a result of any request it receives
             Result<?> errResult = Result.fail("Server error: " + e.getMessage());
-            String jsonResp = SimpleJson.toJson(errResult);
-            byte[] bytes = jsonResp.getBytes(StandardCharsets.UTF_8);
-            sendCors(exchange);
-            exchange.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
-            exchange.sendResponseHeaders(200, bytes.length);
-            try (OutputStream os = exchange.getResponseBody()) {
-                os.write(bytes);
-            }
+            sendJson(exchange, 200, errResult);
+        }
+    }
+
+    private void sendJson(HttpExchange exchange, int status, Object value) throws IOException {
+        byte[] bytes = SimpleJson.toJson(value).getBytes(StandardCharsets.UTF_8);
+        sendCors(exchange);
+        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
+        exchange.sendResponseHeaders(status, bytes.length);
+        try (OutputStream output = exchange.getResponseBody()) {
+            output.write(bytes);
         }
     }
 
@@ -246,13 +280,19 @@ public class ServerMain {
             if (path == null || path.equals("/") || path.isEmpty()) {
                 path = "/index.html";
             }
-            String resourcePath = "/web" + path;
+            Path relativePath = Path.of(path.substring(1)).normalize();
+            if (relativePath.isAbsolute() || relativePath.startsWith("..")) {
+                exchange.sendResponseHeaders(404, -1);
+                return;
+            }
+
+            String resourcePath = "/web/" + relativePath.toString().replace('\\', '/');
             InputStream is = getClass().getResourceAsStream(resourcePath);
             if (is == null) {
-                // If not found in classpath, try file system
-                File file = new File("src/main/resources" + resourcePath);
-                if (file.exists() && file.isFile()) {
-                    is = new FileInputStream(file);
+                Path webRoot = Path.of("src/main/resources/web").toAbsolutePath().normalize();
+                Path file = webRoot.resolve(relativePath).normalize();
+                if (file.startsWith(webRoot) && Files.isRegularFile(file)) {
+                    is = Files.newInputStream(file);
                 }
             }
 
@@ -265,6 +305,8 @@ public class ServerMain {
             if (path.endsWith(".css")) contentType = "text/css; charset=UTF-8";
             else if (path.endsWith(".js")) contentType = "application/javascript; charset=UTF-8";
             else if (path.endsWith(".png")) contentType = "image/png";
+            else if (path.endsWith(".svg")) contentType = "image/svg+xml";
+            else if (path.endsWith(".ico")) contentType = "image/x-icon";
 
             byte[] bytes = is.readAllBytes();
             is.close();
@@ -277,6 +319,12 @@ public class ServerMain {
         }
     }
 
+    /**
+     * main entry point launching the http server
+     *
+     * @param args optional command-line arguments specifying the server port
+     * @throws IOException if server fails to start
+     */
     public static void main(String[] args) throws IOException {
         int port = 8080;
         String envPort = System.getenv("PORT");

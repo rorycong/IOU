@@ -17,7 +17,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Controller managing background polling for home and group views.
+ * manages background synchronization by periodically polling the server for group and home updates
  */
 public class SyncController {
     private final ServerConnection server;
@@ -37,15 +37,31 @@ public class SyncController {
     private PollMode currentMode = PollMode.NONE;
     private long currentGroupId = 0;
 
+    /**
+     * constructs a SyncController with required connection, models, and application controller
+     *
+     * @param server the server connection client
+     * @param session the session model managing saved group codes
+     * @param group the active group model
+     * @param groups the model holding the user's groups
+     * @param app the application coordinator
+     * @throws IllegalArgumentException if any argument is null
+     */
     public SyncController(ServerConnection server, SessionModel session, GroupModel group,
                           GroupListModel groups, AppController app) {
-        this.server = Objects.requireNonNull(server, "ServerConnection cannot be null");
-        this.session = Objects.requireNonNull(session, "SessionModel cannot be null");
-        this.group = Objects.requireNonNull(group, "GroupModel cannot be null");
-        this.groups = Objects.requireNonNull(groups, "GroupListModel cannot be null");
-        this.app = Objects.requireNonNull(app, "AppController cannot be null");
+        if (server == null || session == null || group == null || groups == null || app == null) {
+            throw new IllegalArgumentException("arguments cannot be null");
+        }
+        this.server = server;
+        this.session = session;
+        this.group = group;
+        this.groups = groups;
+        this.app = app;
     }
 
+    /**
+     * starts background polling every 5 seconds for the user's list of groups on the home screen
+     */
     public synchronized void startHomePolling() {
         stop();
         currentMode = PollMode.HOME;
@@ -53,6 +69,11 @@ public class SyncController {
         pollingTask = scheduler.scheduleWithFixedDelay(this::pollHome, 5, 5, TimeUnit.SECONDS);
     }
 
+    /**
+     * starts background polling every 5 seconds for the open group's snapshot and bills
+     *
+     * @param groupId the ID of the group to poll
+     */
     public synchronized void startGroupPolling(long groupId) {
         stop();
         currentMode = PollMode.GROUP;
@@ -61,6 +82,9 @@ public class SyncController {
         pollingTask = scheduler.scheduleWithFixedDelay(this::pollGroup, 5, 5, TimeUnit.SECONDS);
     }
 
+    /**
+     * stops any active background polling timer
+     */
     public synchronized void stop() {
         if (pollingTask != null) {
             pollingTask.cancel(true);
@@ -70,6 +94,9 @@ public class SyncController {
         currentGroupId = 0;
     }
 
+    /**
+     * triggers an immediate server fetch according to the current polling mode
+     */
     public synchronized void refreshNow() {
         if (currentMode == PollMode.HOME) {
             pollHome();
@@ -78,6 +105,9 @@ public class SyncController {
         }
     }
 
+    /**
+     * fetches the latest list of groups from the server and updates the GroupListModel
+     */
     private void pollHome() {
         Result<List<GroupSummary>> res = server.listGroups();
         if (res.isSuccess()) {
@@ -85,6 +115,9 @@ public class SyncController {
         }
     }
 
+    /**
+     * fetches the latest group snapshot from the server and updates the GroupModel or handles errors
+     */
     private void pollGroup() {
         long gid = currentGroupId;
         if (gid <= 0) return;

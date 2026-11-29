@@ -11,7 +11,7 @@ import splitter.client.view.UsernameView;
 import java.util.Objects;
 
 /**
- * Main application coordinator that orchestrates navigation across screens.
+ * orchestrates application screen transitions between Create Username, Home, and Group screens
  */
 public class AppController {
     private final SessionModel session;
@@ -24,13 +24,33 @@ public class AppController {
     private GroupView groupView;
     private SyncController sync;
 
+    /**
+     * constructs an AppController with required session, group, group list models, and error view
+     *
+     * @param session the session model
+     * @param group the active group model
+     * @param groups the list of user groups model
+     * @param errors the error view for displaying error notifications
+     * @throws IllegalArgumentException if any argument is null
+     */
     public AppController(SessionModel session, GroupModel group, GroupListModel groups, ErrorMessageView errors) {
-        this.session = Objects.requireNonNull(session, "SessionModel cannot be null");
-        this.group = Objects.requireNonNull(group, "GroupModel cannot be null");
-        this.groups = Objects.requireNonNull(groups, "GroupListModel cannot be null");
-        this.errors = Objects.requireNonNull(errors, "ErrorMessageView cannot be null");
+        if (session == null || group == null || groups == null || errors == null) {
+            throw new IllegalArgumentException("arguments cannot be null");
+        }
+        this.session = session;
+        this.group = group;
+        this.groups = groups;
+        this.errors = errors;
     }
 
+    /**
+     * connects view references and the synchronization controller to this application coordinator
+     *
+     * @param usernameView the username view
+     * @param homeView the home view
+     * @param groupView the group view
+     * @param sync the sync controller
+     */
     public void wire(UsernameView usernameView, HomeView homeView, GroupView groupView, SyncController sync) {
         this.usernameView = usernameView;
         this.homeView = homeView;
@@ -38,6 +58,9 @@ public class AppController {
         this.sync = sync;
     }
 
+    /**
+     * initializes session state and displays the appropriate starting screen
+     */
     public void start() {
         session.load();
         if (session.hasIdentity()) {
@@ -50,6 +73,11 @@ public class AppController {
         }
     }
 
+    /**
+     * navigates to the Create Username screen and displays an optional notice message
+     *
+     * @param notice optional notice message to show on the username screen, or null
+     */
     public void showUsernameScreen(String notice) {
         if (sync != null) sync.stop();
         if (homeView != null) homeView.hide();
@@ -57,6 +85,9 @@ public class AppController {
         if (usernameView != null) usernameView.show(notice);
     }
 
+    /**
+     * navigates to the Home screen and starts background polling for the user's groups
+     */
     public void showHomeScreen() {
         if (group != null) group.clear();
         if (usernameView != null) usernameView.hide();
@@ -65,6 +96,11 @@ public class AppController {
         if (sync != null) sync.startHomePolling();
     }
 
+    /**
+     * navigates to the Group screen for the specified group and begins polling group data
+     *
+     * @param groupId the unique ID of the group to display
+     */
     public void showGroupScreen(long groupId) {
         if (usernameView != null) usernameView.hide();
         if (homeView != null) homeView.hide();
@@ -72,6 +108,11 @@ public class AppController {
         if (sync != null) sync.startGroupPolling(groupId);
     }
 
+    /**
+     * transitions back to the home screen when an open group is deleted, code changed, or user left
+     *
+     * @param message the explanation message to display in an error dialog
+     */
     public void groupUnavailable(String message) {
         showHomeScreen();
         if (errors != null && message != null) {

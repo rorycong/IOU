@@ -105,6 +105,9 @@ public class GroupApiController {
             locks.lock(groupId);
             try {
                 Group group = groups.loadGroup(groupId).orElseThrow(() -> new StorageException(FailureReasons.GROUP_NOT_FOUND));
+                if (!InputValidator.normalizeGroupCode(group.getCurrentCode()).equals(normalizedCode)) {
+                    return Result.fail(FailureReasons.CODE_OUTDATED);
+                }
                 if (group.findCurrentMemberByUsername(auth.getData().getUsername()).isPresent()) {
                     return Result.fail(FailureReasons.ALREADY_A_MEMBER);
                 }
@@ -141,26 +144,23 @@ public class GroupApiController {
 
     public Result<Void> renameGroup(GroupAccess access, String newName) {
         try {
-            Result<Group> authGroup = guard.authorizeGroupAccess(access);
-            if (!authGroup.isSuccess()) {
-                return Result.fail(authGroup.getFailureReason());
-            }
-            Group group = authGroup.getData();
-            Result<Void> reqOwner = guard.requireGroupOwner(group, access.getCredentials().getUsername());
-            if (!reqOwner.isSuccess()) {
-                return Result.fail(reqOwner.getFailureReason());
-            }
+            Result<Group> initial = guard.authorizeGroupAccess(access);
+            if (!initial.isSuccess()) return Result.fail(initial.getFailureReason());
             Result<String> validName = InputValidator.validateName(newName, "Group name");
-            if (!validName.isSuccess()) {
-                return Result.fail(validName.getFailureReason());
-            }
+            if (!validName.isSuccess()) return Result.fail(validName.getFailureReason());
 
-            locks.lock(group.getId());
+            long groupId = initial.getData().getId();
+            locks.lock(groupId);
             try {
-                groups.renameGroup(group.getId(), validName.getData());
+                Result<Group> currentAuthorization = guard.authorizeGroupAccess(access);
+                if (!currentAuthorization.isSuccess()) return Result.fail(currentAuthorization.getFailureReason());
+                Result<Void> ownerCheck = guard.requireGroupOwner(
+                        currentAuthorization.getData(), access.getCredentials().getUsername());
+                if (!ownerCheck.isSuccess()) return Result.fail(ownerCheck.getFailureReason());
+                groups.renameGroup(groupId, validName.getData());
                 return Result.ok();
             } finally {
-                locks.unlock(group.getId());
+                locks.unlock(groupId);
             }
         } catch (StorageException e) {
             return Result.fail("Storage error: " + e.getMessage());
@@ -171,27 +171,26 @@ public class GroupApiController {
 
     public Result<String> generateNewCode(GroupAccess access) {
         try {
-            Result<Group> authGroup = guard.authorizeGroupAccess(access);
-            if (!authGroup.isSuccess()) {
-                return Result.fail(authGroup.getFailureReason());
-            }
-            Group group = authGroup.getData();
-            Result<Void> reqOwner = guard.requireGroupOwner(group, access.getCredentials().getUsername());
-            if (!reqOwner.isSuccess()) {
-                return Result.fail(reqOwner.getFailureReason());
-            }
+            Result<Group> initial = guard.authorizeGroupAccess(access);
+            if (!initial.isSuccess()) return Result.fail(initial.getFailureReason());
+            long groupId = initial.getData().getId();
 
-            locks.lock(group.getId());
+            locks.lock(groupId);
             try {
+                Result<Group> currentAuthorization = guard.authorizeGroupAccess(access);
+                if (!currentAuthorization.isSuccess()) return Result.fail(currentAuthorization.getFailureReason());
+                Result<Void> ownerCheck = guard.requireGroupOwner(
+                        currentAuthorization.getData(), access.getCredentials().getUsername());
+                if (!ownerCheck.isSuccess()) return Result.fail(ownerCheck.getFailureReason());
+
                 String newCode;
                 do {
                     newCode = codes.generateCode();
                 } while (groups.codeExists(newCode));
-
-                groups.replaceCode(group.getId(), newCode);
+                groups.replaceCode(groupId, newCode);
                 return Result.ok(newCode);
             } finally {
-                locks.unlock(group.getId());
+                locks.unlock(groupId);
             }
         } catch (StorageException e) {
             return Result.fail("Storage error: " + e.getMessage());
@@ -211,7 +210,9 @@ public class GroupApiController {
 
             locks.lock(initialGroup.getId());
             try {
-                Group group = groups.loadGroup(initialGroup.getId()).orElseThrow(() -> new StorageException(FailureReasons.GROUP_NOT_FOUND));
+                Result<Group> currentAuthorization = guard.authorizeGroupAccess(access);
+                if (!currentAuthorization.isSuccess()) return Result.fail(currentAuthorization.getFailureReason());
+                Group group = currentAuthorization.getData();
                 List<GroupMember> current = group.currentMembersInOrder();
                 if (current.size() <= 1) {
                     // Last member leaving deletes the group with all members and bills
@@ -245,15 +246,18 @@ public class GroupApiController {
         boolean isOwner = group.getOwnerUsername().equalsIgnoreCase(callerUsername);
         String codeToSend = isOwner ? group.getCurrentCode() : null; // OWN-8, OWN-9
 
-        Optional<GroupMember> callerMember = group.findMemberByUsername(callerUsername);
+        Optional<GroupMember> callerMember = group.findCurrentMemberByUsername(callerUsername);
         String callerName = callerMember.map(GroupMember::getName).orElse("");
+        int callerOrder = callerMember.map(GroupMember::getMemberOrder).orElse(-1);
 
         List<Member> memberList = new ArrayList<>();
         for (GroupMember gm : group.getAllMembers()) {
-            boolean memberIsOwner = group.getOwnerUsername().equalsIgnoreCase(gm.getUsername());
-            memberList.add(new Member(gm.getName(), memberIsOwner, gm.hasLeft(), gm.getJoinedAt()));
+            boolean memberIsOwner = !gm.hasLeft()
+                    && group.getOwnerUsername().equalsIgnoreCase(gm.getUsername());
+            memberList.add(new Member(gm.getMemberOrder(), gm.getName(), memberIsOwner, gm.hasLeft(), gm.getJoinedAt()));
         }
 
-        return new GroupSnapshot(group.getId(), group.getName(), callerName, isOwner, codeToSend, memberList, group.getBills());
+        return new GroupSnapshot(group.getId(), group.getName(), callerName, callerOrder,
+                isOwner, codeToSend, memberList, group.getBills());
     }
 }

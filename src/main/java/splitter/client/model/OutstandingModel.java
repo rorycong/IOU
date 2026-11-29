@@ -15,27 +15,55 @@ import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Calculates current members' owes and is-owed amounts dynamically from bills.
+ * calculates current members' owes and is-owed amounts dynamically from bills
  */
 public class OutstandingModel {
     private final GroupModel group;
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
+    /**
+     * constructs a new OutstandingModel observing the specified group model
+     *
+     * @param group the GroupModel to observe for bill and member updates
+     * @throws IllegalArgumentException if group is null
+     */
     public OutstandingModel(GroupModel group) {
-        this.group = Objects.requireNonNull(group, "GroupModel cannot be null");
+        if (group == null) {
+            throw new IllegalArgumentException("group cannot be null");
+        }
+        this.group = group;
         this.group.addListener(this::notifyListeners);
     }
 
+    /**
+     * registers a listener to be notified when calculated outstanding balances change
+     *
+     * @param listener the callback to invoke upon balance recalculations
+     * @throws IllegalArgumentException if listener is null
+     */
     public void addListener(Runnable listener) {
-        if (listener != null) {
-            listeners.add(listener);
+        if (listener == null) {
+            throw new IllegalArgumentException("listener cannot be null");
         }
+        listeners.add(listener);
     }
 
+    /**
+     * removes a registered listener
+     *
+     * @param listener the callback to remove
+     * @throws IllegalArgumentException if listener is null
+     */
     public void removeListener(Runnable listener) {
+        if (listener == null) {
+            throw new IllegalArgumentException("listener cannot be null");
+        }
         listeners.remove(listener);
     }
 
+    /**
+     * notifies all registered listeners that calculated balances have changed
+     */
     private void notifyListeners() {
         for (Runnable r : listeners) {
             try {
@@ -44,6 +72,11 @@ public class OutstandingModel {
         }
     }
 
+    /**
+     * returns the calculated outstanding balances for all current members in member list order
+     *
+     * @return unmodifiable list of OutstandingAmounts for current members
+     */
     public List<OutstandingAmounts> getOutstanding() {
         List<Member> currentMembers = group.getCurrentMembers();
         if (currentMembers.isEmpty()) {
@@ -90,6 +123,6 @@ public class OutstandingModel {
             long isOwed = isOwedMap.getOrDefault(m.getName(), 0L);
             result.add(new OutstandingAmounts(m.getName(), owes, isOwed));
         }
-        return result;
+        return Collections.unmodifiableList(result);
     }
 }

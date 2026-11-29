@@ -44,7 +44,7 @@ public class UserRepository {
                     if (parts.length >= 2) {
                         String username = parts[0];
                         String token = parts[1];
-                        usersByLowerName.put(username.toLowerCase(), new User(username, token));
+                        usersByLowerName.put(username.toLowerCase(java.util.Locale.ROOT), new User(username, token));
                     }
                 }
             } catch (IOException e) {
@@ -64,7 +64,7 @@ public class UserRepository {
                 Path tempFile = Files.createTempFile(parent != null ? parent : Path.of("."), "users", ".tmp");
                 try (BufferedWriter writer = Files.newBufferedWriter(tempFile, StandardCharsets.UTF_8)) {
                     for (User user : usersByLowerName.values()) {
-                        writer.write(user.getUsername() + "\t" + user.getLoginToken() + "\n");
+                        writer.write(user.getUsername() + "\t" + user.getLoginTokenHash() + "\n");
                     }
                 }
                 Files.move(tempFile, dbFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -76,7 +76,7 @@ public class UserRepository {
 
     public synchronized boolean usernameExists(String username) {
         if (username == null) return false;
-        return usersByLowerName.containsKey(username.toLowerCase());
+        return usersByLowerName.containsKey(username.toLowerCase(java.util.Locale.ROOT));
     }
 
     public synchronized void createUser(String username, String loginToken) {
@@ -86,13 +86,13 @@ public class UserRepository {
         if (usernameExists(username)) {
             throw new StorageException("User already exists: " + username);
         }
-        User user = new User(username, loginToken);
-        usersByLowerName.put(username.toLowerCase(), user);
+        User user = new User(username, TokenGenerator.hashLoginToken(loginToken));
+        usersByLowerName.put(username.toLowerCase(java.util.Locale.ROOT), user);
         save();
     }
 
     public synchronized Optional<User> findByUsername(String username) {
         if (username == null) return Optional.empty();
-        return Optional.ofNullable(usersByLowerName.get(username.toLowerCase()));
+        return Optional.ofNullable(usersByLowerName.get(username.toLowerCase(java.util.Locale.ROOT)));
     }
 }

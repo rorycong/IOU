@@ -9,7 +9,7 @@ import splitter.shared.Result;
 import java.util.Objects;
 
 /**
- * Controller for group-level admin operations: rename, new code, leave, and cancel all bills.
+ * handles group administrative operations including renaming, code generation, leaving, and cancelling all bills
  */
 public class GroupAdminController {
     private final ServerConnection server;
@@ -20,18 +20,38 @@ public class GroupAdminController {
     private final ConfirmDialogView confirm;
     private final ErrorMessageView errors;
 
+    /**
+     * constructs a GroupAdminController with required models, server connection, views, and sync controller
+     *
+     * @param server the server connection client
+     * @param session the session model
+     * @param group the active group model
+     * @param app the application coordinator
+     * @param sync the background synchronization controller
+     * @param confirm the confirmation dialog view
+     * @param errors the error message view
+     * @throws IllegalArgumentException if any non-optional argument is null
+     */
     public GroupAdminController(ServerConnection server, SessionModel session, GroupModel group,
                                 AppController app, SyncController sync, ConfirmDialogView confirm,
                                 ErrorMessageView errors) {
-        this.server = Objects.requireNonNull(server, "ServerConnection cannot be null");
-        this.session = Objects.requireNonNull(session, "SessionModel cannot be null");
-        this.group = Objects.requireNonNull(group, "GroupModel cannot be null");
-        this.app = Objects.requireNonNull(app, "AppController cannot be null");
-        this.sync = sync; // may be wired or injected
-        this.confirm = Objects.requireNonNull(confirm, "ConfirmDialogView cannot be null");
-        this.errors = Objects.requireNonNull(errors, "ErrorMessageView cannot be null");
+        if (server == null || session == null || group == null || app == null || confirm == null || errors == null) {
+            throw new IllegalArgumentException("arguments cannot be null");
+        }
+        this.server = server;
+        this.session = session;
+        this.group = group;
+        this.app = app;
+        this.sync = sync;
+        this.confirm = confirm;
+        this.errors = errors;
     }
 
+    /**
+     * handles a request by the group owner to rename the active group
+     *
+     * @param newName the new group name submitted by the owner
+     */
     public void renameGroupRequested(String newName) {
         long groupId = group.getGroupId();
         Result<Void> result = server.renameGroup(groupId, newName);
@@ -42,6 +62,9 @@ public class GroupAdminController {
         }
     }
 
+    /**
+     * handles a request by the group owner to generate a new 6-character group code
+     */
     public void generateNewCodeRequested() {
         long groupId = group.getGroupId();
         Result<String> result = server.generateNewCode(groupId);
@@ -53,6 +76,9 @@ public class GroupAdminController {
         }
     }
 
+    /**
+     * prompts the user for confirmation and submits a request to leave the active group
+     */
     public void leaveGroupRequested() {
         long groupId = group.getGroupId();
         confirm.ask("Leave Group", "Are you sure you want to leave this group? This action cannot be undone.", () -> {
@@ -66,6 +92,9 @@ public class GroupAdminController {
         });
     }
 
+    /**
+     * prompts the group owner for confirmation and submits a request to cancel all bills in the group
+     */
     public void cancelAllBillsRequested() {
         long groupId = group.getGroupId();
         confirm.ask("Cancel All Bills", "Are you sure you want to cancel all bills? All bills will be permanently deleted.", () -> {
@@ -78,6 +107,9 @@ public class GroupAdminController {
         });
     }
 
+    /**
+     * navigates the client application from the group screen back to the home screen
+     */
     public void backToHomeRequested() {
         app.showHomeScreen();
     }

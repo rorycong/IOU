@@ -28,7 +28,8 @@ public class AuthGuard {
     }
 
     public Result<User> authenticate(Credentials credentials) {
-        if (credentials == null) {
+        if (credentials == null || credentials.getUsername() == null
+                || credentials.getLoginToken() == null || credentials.getLoginToken().isBlank()) {
             return Result.fail(FailureReasons.INVALID_CREDENTIALS);
         }
         Optional<User> optUser = users.findByUsername(credentials.getUsername());
@@ -36,7 +37,14 @@ public class AuthGuard {
             return Result.fail(FailureReasons.INVALID_CREDENTIALS);
         }
         User user = optUser.get();
-        if (!user.getLoginToken().equals(credentials.getLoginToken())) {
+        byte[] storedHash = user.getLoginTokenHash().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] suppliedHash = splitter.server.model.TokenGenerator.hashLoginToken(credentials.getLoginToken())
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        boolean validHash = java.security.MessageDigest.isEqual(storedHash, suppliedHash);
+        // Accept pre-hash tokens only when loading an old local development file.
+        boolean legacyLocalToken = java.security.MessageDigest.isEqual(storedHash,
+                credentials.getLoginToken().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (!validHash && !legacyLocalToken) {
             return Result.fail(FailureReasons.INVALID_CREDENTIALS);
         }
         return Result.ok(user);
@@ -119,14 +127,32 @@ public class AuthGuard {
     }
 
     private boolean isBillOwner(Group group, Bill bill, String username) {
+        GroupMember caller = group.findCurrentMemberByUsername(username).orElse(null);
+        if (caller == null) return false;
+
+        // A rejoined user has a new membership. The old membership remains the bill owner
+        // for historical bills, so compare stable membership ids rather than usernames.
+        if (bill.getBillOwnerMemberOrder() >= 0) {
+            return caller.getMemberOrder() == bill.getBillOwnerMemberOrder();
+        }
+
+        // Compatibility for older local records that do not yet have a membership id.
         GroupMember billOwnerMember = findBillOwnerMember(group, bill);
-        return billOwnerMember != null && billOwnerMember.getUsername().equalsIgnoreCase(username);
+        return billOwnerMember != null && !billOwnerMember.hasLeft()
+                && caller.getMemberOrder() == billOwnerMember.getMemberOrder();
     }
 
     private GroupMember findBillOwnerMember(Group group, Bill bill) {
-        for (GroupMember m : group.getAllMembers()) {
-            if (InputValidator.namesEqual(m.getName(), bill.getBillOwnerMemberName())) {
-                return m;
+        if (bill.getBillOwnerMemberOrder() >= 0) {
+            return group.findMemberByOrder(bill.getBillOwnerMemberOrder()).orElse(null);
+        }
+        if (bill.getBillOwnerUsername() != null) {
+            return group.findMemberByUsername(bill.getBillOwnerUsername()).orElse(null);
+        }
+        // Compatibility for bills created before owner usernames were recorded.
+        for (GroupMember member : group.getAllMembers()) {
+            if (InputValidator.namesEqual(member.getName(), bill.getBillOwnerMemberName())) {
+                return member;
             }
         }
         return null;

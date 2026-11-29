@@ -86,14 +86,21 @@ public final class Group {
         return Optional.empty();
     }
 
+    public Optional<GroupMember> findMemberByOrder(int memberOrder) {
+        if (memberOrder < 0) return Optional.empty();
+        return members.stream().filter(member -> member.getMemberOrder() == memberOrder).findFirst();
+    }
+
     public Optional<GroupMember> findMemberByUsername(String username) {
         if (username == null) return Optional.empty();
-        for (GroupMember m : members) {
-            if (m.getUsername().equalsIgnoreCase(username)) {
-                return Optional.of(m);
+        GroupMember mostRecent = null;
+        for (GroupMember member : members) {
+            if (member.getUsername().equalsIgnoreCase(username)) {
+                if (!member.hasLeft()) return Optional.of(member);
+                mostRecent = member;
             }
         }
-        return Optional.empty();
+        return Optional.ofNullable(mostRecent);
     }
 
     public List<GroupMember> currentMembersInOrder() {
@@ -117,7 +124,7 @@ public final class Group {
 
     public String ownerMemberName() {
         for (GroupMember m : members) {
-            if (m.getUsername().equalsIgnoreCase(ownerUsername)) {
+            if (m.getUsername().equalsIgnoreCase(ownerUsername) && !m.hasLeft()) {
                 return m.getName();
             }
         }

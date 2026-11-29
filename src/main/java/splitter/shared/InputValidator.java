@@ -79,7 +79,12 @@ public final class InputValidator {
                 }
             }
         }
-        long totalCents = dollars * 100L + cents;
+        long totalCents;
+        try {
+            totalCents = Math.addExact(Math.multiplyExact(dollars, 100L), cents);
+        } catch (ArithmeticException e) {
+            return Result.fail("Amount is too large");
+        }
         if (totalCents <= 0) {
             return Result.fail("Amount must be greater than zero");
         }
@@ -126,6 +131,9 @@ public final class InputValidator {
                 }
             }
         }
+        if (units > 1) {
+            return Result.fail("Weight must be between 0.00 and 1.00");
+        }
         int totalHundredths = units * 100 + fraction;
         if (totalHundredths < 0 || totalHundredths > 100) {
             return Result.fail("Weight must be between 0.00 and 1.00");
@@ -154,8 +162,11 @@ public final class InputValidator {
             return Result.fail("Weights cannot be null");
         }
         int sum = 0;
-        for (int w : weightsHundredths) {
-            sum += w;
+        for (Integer weight : weightsHundredths) {
+            if (weight == null || weight < 0 || weight > 100) {
+                return Result.fail("Every weight must be between 0.00 and 1.00");
+            }
+            sum += weight;
         }
         if (sum != 100) {
             return Result.fail("Weights must sum to 1.00 (currently " + Formatting.formatWeight(sum) + ")");
@@ -196,6 +207,6 @@ public final class InputValidator {
         if (raw == null) {
             return "";
         }
-        return raw.trim().toUpperCase();
+        return raw.trim().toUpperCase(java.util.Locale.ROOT);
     }
 }

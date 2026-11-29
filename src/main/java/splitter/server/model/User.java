@@ -7,19 +7,19 @@ import java.util.Objects;
  */
 public final class User {
     private final String username;
-    private final String loginToken;
+    private final String loginTokenHash;
 
-    public User(String username, String loginToken) {
+    public User(String username, String loginTokenHash) {
         this.username = Objects.requireNonNull(username, "username cannot be null");
-        this.loginToken = Objects.requireNonNull(loginToken, "loginToken cannot be null");
+        this.loginTokenHash = Objects.requireNonNull(loginTokenHash, "loginTokenHash cannot be null");
     }
 
     public String getUsername() {
         return username;
     }
 
-    public String getLoginToken() {
-        return loginToken;
+    public String getLoginTokenHash() {
+        return loginTokenHash;
     }
 
     @Override
@@ -27,11 +27,11 @@ public final class User {
         if (this == o) return true;
         if (!(o instanceof User)) return false;
         User user = (User) o;
-        return Objects.equals(username, user.username) && Objects.equals(loginToken, user.loginToken);
+        return Objects.equals(username, user.username) && Objects.equals(loginTokenHash, user.loginTokenHash);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(username, loginToken);
+        return Objects.hash(username, loginTokenHash);
     }
 }

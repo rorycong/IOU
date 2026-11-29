@@ -14,6 +14,7 @@ public final class GroupSnapshot {
     private final long groupId;
     private final String groupName;
     private final String currentMemberName;
+    private final int currentMemberOrder;
     private final boolean isOwner;
     private final String groupCode;
     private final List<Member> members;
@@ -21,9 +22,15 @@ public final class GroupSnapshot {
 
     public GroupSnapshot(long groupId, String groupName, String currentMemberName, boolean isOwner,
                          String groupCode, List<Member> members, List<Bill> bills) {
+        this(groupId, groupName, currentMemberName, -1, isOwner, groupCode, members, bills);
+    }
+
+    public GroupSnapshot(long groupId, String groupName, String currentMemberName, int currentMemberOrder,
+                         boolean isOwner, String groupCode, List<Member> members, List<Bill> bills) {
         this.groupId = groupId;
         this.groupName = Objects.requireNonNull(groupName, "groupName cannot be null");
         this.currentMemberName = Objects.requireNonNull(currentMemberName, "currentMemberName cannot be null");
+        this.currentMemberOrder = currentMemberOrder;
         this.isOwner = isOwner;
         this.groupCode = groupCode;
         this.members = Collections.unmodifiableList(new ArrayList<>(members));
@@ -40,6 +47,10 @@ public final class GroupSnapshot {
 
     public String getCurrentMemberName() {
         return currentMemberName;
+    }
+
+    public int getCurrentMemberOrder() {
+        return currentMemberOrder;
     }
 
     public boolean isOwner() {
@@ -88,6 +99,7 @@ public final class GroupSnapshot {
         GroupSnapshot that = (GroupSnapshot) o;
         return groupId == that.groupId &&
                 isOwner == that.isOwner &&
+                currentMemberOrder == that.currentMemberOrder &&
                 Objects.equals(groupName, that.groupName) &&
                 Objects.equals(currentMemberName, that.currentMemberName) &&
                 Objects.equals(groupCode, that.groupCode) &&
@@ -97,6 +109,6 @@ public final class GroupSnapshot {
 
     @Override
     public int hashCode() {
-        return Objects.hash(groupId, groupName, currentMemberName, isOwner, groupCode, members, bills);
+        return Objects.hash(groupId, groupName, currentMemberName, currentMemberOrder, isOwner, groupCode, members, bills);
     }
 }

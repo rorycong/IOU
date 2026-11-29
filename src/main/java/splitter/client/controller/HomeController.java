@@ -14,7 +14,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Controller for home screen actions: creating, joining, and selecting groups.
+ * handles user actions on the Home screen including creating, joining, and selecting groups
  */
 public class HomeController {
     private final ServerConnection server;
@@ -25,20 +25,45 @@ public class HomeController {
     private final ErrorMessageView errors;
     private GroupCodePromptView promptView;
 
+    /**
+     * constructs a HomeController with required models, server connection, and views
+     *
+     * @param server the server connection client
+     * @param session the session model managing saved codes
+     * @param group the model for the active group
+     * @param groups the list model of user's groups
+     * @param app the application coordinator
+     * @param errors the error view for displaying error dialogs
+     * @throws IllegalArgumentException if any argument is null
+     */
     public HomeController(ServerConnection server, SessionModel session, GroupModel group,
                           GroupListModel groups, AppController app, ErrorMessageView errors) {
-        this.server = Objects.requireNonNull(server, "ServerConnection cannot be null");
-        this.session = Objects.requireNonNull(session, "SessionModel cannot be null");
-        this.group = Objects.requireNonNull(group, "GroupModel cannot be null");
-        this.groups = Objects.requireNonNull(groups, "GroupListModel cannot be null");
-        this.app = Objects.requireNonNull(app, "AppController cannot be null");
-        this.errors = Objects.requireNonNull(errors, "ErrorMessageView cannot be null");
+        if (server == null || session == null || group == null || groups == null || app == null || errors == null) {
+            throw new IllegalArgumentException("arguments cannot be null");
+        }
+        this.server = server;
+        this.session = session;
+        this.group = group;
+        this.groups = groups;
+        this.app = app;
+        this.errors = errors;
     }
 
+    /**
+     * sets the view used to prompt the user for a group code when opening a group
+     *
+     * @param prompt the GroupCodePromptView instance
+     */
     public void setGroupCodePromptView(GroupCodePromptView prompt) {
         this.promptView = prompt;
     }
 
+    /**
+     * handles a request to create a new group with the specified group and member names
+     *
+     * @param groupName the name for the new group
+     * @param memberName the creator's display name within the group
+     */
     public void createGroupRequested(String groupName, String memberName) {
         Result<GroupSnapshot> result = server.createGroup(groupName, memberName);
         if (result.isSuccess()) {
@@ -53,6 +78,12 @@ public class HomeController {
         }
     }
 
+    /**
+     * handles a request to join an existing group using its 6-character code
+     *
+     * @param groupCode the group invitation code
+     * @param memberName the user's chosen display name in the group
+     */
     public void joinGroupRequested(String groupCode, String memberName) {
         String normalizedCode = InputValidator.normalizeGroupCode(groupCode);
         Result<GroupSnapshot> result = server.joinGroup(normalizedCode, memberName);
@@ -66,6 +97,12 @@ public class HomeController {
         }
     }
 
+    /**
+     * handles selection of a group from the home screen, opening it directly or prompting for code
+     *
+     * @param groupId the unique ID of the selected group
+     * @param groupName the display name of the selected group
+     */
     public void groupSelected(long groupId, String groupName) {
         Optional<String> savedCode = session.getSavedGroupCode(groupId);
         if (savedCode.isPresent()) {
@@ -94,6 +131,12 @@ public class HomeController {
         }
     }
 
+    /**
+     * processes an entered group code and opens the group if the code is valid
+     *
+     * @param groupId the ID of the group being accessed
+     * @param groupCode the code entered by the user
+     */
     public void groupCodeEntered(long groupId, String groupCode) {
         String normalized = InputValidator.normalizeGroupCode(groupCode);
         Result<GroupSnapshot> result = server.getGroup(groupId, normalized);
@@ -106,6 +149,11 @@ public class HomeController {
         }
     }
 
+    /**
+     * updates the server address in the session model when modified by the user
+     *
+     * @param address the new server address URL
+     */
     public void serverAddressChanged(String address) {
         if (address != null && !address.isBlank()) {
             session.setServerAddress(address.trim());

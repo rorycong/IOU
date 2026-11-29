@@ -11,17 +11,30 @@ import splitter.shared.Result;
 import java.util.Objects;
 
 /**
- * Controller for user creation.
+ * coordinates user registration and authentication token creation
  */
 public class UserApiController {
     private final UserRepository users;
     private final TokenGenerator tokens;
 
+    /**
+     * constructs a user API controller with the specified user repository and token generator
+     *
+     * @param users the repository managing persistent user storage
+     * @param tokens the generator creating secure authentication tokens
+     * @throws NullPointerException if users or tokens is null
+     */
     public UserApiController(UserRepository users, TokenGenerator tokens) {
         this.users = Objects.requireNonNull(users, "UserRepository cannot be null");
         this.tokens = Objects.requireNonNull(tokens, "TokenGenerator cannot be null");
     }
 
+    /**
+     * creates a new user account with the specified username and issues an initial login token
+     *
+     * @param username the desired username for the new account
+     * @return a Result containing the user Credentials on success, or a failure message if validation fails, the username is taken, or storage fails
+     */
     public Result<Credentials> createUser(String username) {
         try {
             Result<String> validation = InputValidator.validateUsername(username);

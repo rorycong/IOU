@@ -24,13 +24,20 @@ public final class SplitCalculator {
 
         long allocated = 0;
         for (Map.Entry<String, Integer> entry : weightsHundredths.entrySet()) {
-            int weight = entry.getValue() != null ? entry.getValue() : 0;
-            long share = (totalCents * (long) weight) / 100L;
+            Integer suppliedWeight = entry.getValue();
+            if (suppliedWeight == null || suppliedWeight < 0 || suppliedWeight > 100) {
+                throw new IllegalArgumentException("Every weight must be between 0 and 100 hundredths");
+            }
+            // Split before multiplying so large valid totals do not overflow in the
+            // intermediate totalCents * weight calculation.
+            long wholePart = Math.multiplyExact(totalCents / 100L, suppliedWeight.longValue());
+            long fractionalPart = (totalCents % 100L) * suppliedWeight.longValue() / 100L;
+            long share = Math.addExact(wholePart, fractionalPart);
             shares.put(entry.getKey(), share);
-            allocated += share;
+            allocated = Math.addExact(allocated, share);
         }
 
-        long remainder = totalCents - allocated;
+        long remainder = Math.subtractExact(totalCents, allocated);
         if (remainder > 0) {
             for (Map.Entry<String, Integer> entry : weightsHundredths.entrySet()) {
                 if (remainder <= 0) {

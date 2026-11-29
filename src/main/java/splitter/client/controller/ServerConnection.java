@@ -15,21 +15,37 @@ import java.time.LocalDate;
 import java.util.*;
 
 /**
- * Controller managing HTTP communication with the server.
+ * manages HTTP network communication with the backend server and handles JSON serialization
  */
 public class ServerConnection {
     private final SessionModel session;
     private final ConnectionModel connection;
     private final HttpClient httpClient;
 
+    /**
+     * constructs a ServerConnection bound to the specified session and connection models
+     *
+     * @param session the session model managing credentials and server URL
+     * @param connection the connection model tracking online/offline status
+     * @throws IllegalArgumentException if session or connection is null
+     */
     public ServerConnection(SessionModel session, ConnectionModel connection) {
-        this.session = Objects.requireNonNull(session, "SessionModel cannot be null");
-        this.connection = Objects.requireNonNull(connection, "ConnectionModel cannot be null");
+        if (session == null || connection == null) {
+            throw new IllegalArgumentException("arguments cannot be null");
+        }
+        this.session = session;
+        this.connection = connection;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
                 .build();
     }
 
+    /**
+     * resolves the base server URL using an optional override or the session model address
+     *
+     * @param serverAddressOverride optional override address or null
+     * @return normalized base URL string
+     */
     private String getBaseUrl(String serverAddressOverride) {
         String addr = serverAddressOverride != null && !serverAddressOverride.isBlank()
                 ? serverAddressOverride
@@ -46,6 +62,15 @@ public class ServerConnection {
         return addr;
     }
 
+    /**
+     * executes an HTTP POST request to the specified endpoint with a JSON payload
+     *
+     * @param endpoint the relative API endpoint path
+     * @param payload the request data map to serialize to JSON
+     * @param serverAddressOverride optional override server URL
+     * @return parsed JSON response object
+     * @throws Exception if network communication or HTTP failure occurs
+     */
     private Object post(String endpoint, Map<String, Object> payload, String serverAddressOverride) throws Exception {
         String url = getBaseUrl(serverAddressOverride) + endpoint;
         String jsonBody = SimpleJson.toJson(payload);
@@ -64,6 +89,11 @@ public class ServerConnection {
         return SimpleJson.parse(response.body());
     }
 
+    /**
+     * constructs a base payload map populated with current user credentials if present
+     *
+     * @return base payload map
+     */
     private Map<String, Object> basePayload() {
         Map<String, Object> map = new LinkedHashMap<>();
         Credentials creds = session.getCredentials();
@@ -76,6 +106,13 @@ public class ServerConnection {
         return map;
     }
 
+    /**
+     * constructs a payload map populated with credentials, group ID, and group code
+     *
+     * @param groupId the ID of the group
+     * @param groupCodeOverride optional override group code
+     * @return group request payload map
+     */
     private Map<String, Object> groupPayload(long groupId, String groupCodeOverride) {
         Map<String, Object> map = basePayload();
         map.put("groupId", groupId);
@@ -84,6 +121,13 @@ public class ServerConnection {
         return map;
     }
 
+    /**
+     * sends a user creation request to the server with the specified username and server address
+     *
+     * @param username the username to register
+     * @param serverAddress the server address to connect to, or null to use stored session address
+     * @return Result containing the created Credentials on success, or failure reason
+     */
     public Result<Credentials> createUser(String username, String serverAddress) {
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
@@ -108,6 +152,11 @@ public class ServerConnection {
         }
     }
 
+    /**
+     * requests the list of groups of which the authenticated user is a current member
+     *
+     * @return Result containing the list of GroupSummary objects on success, or failure reason
+     */
     public Result<List<GroupSummary>> listGroups() {
         try {
             Map<String, Object> payload = basePayload();
@@ -139,6 +188,13 @@ public class ServerConnection {
         }
     }
 
+    /**
+     * sends a group creation request to the server with the specified group name and creator member name
+     *
+     * @param groupName the name for the new group
+     * @param memberName the creator's member name within the group
+     * @return Result containing the initial GroupSnapshot on success, or failure reason
+     */
     public Result<GroupSnapshot> createGroup(String groupName, String memberName) {
         try {
             Map<String, Object> payload = basePayload();
@@ -163,6 +219,13 @@ public class ServerConnection {
         }
     }
 
+    /**
+     * sends a request to join an existing group using its invitation code and desired member name
+     *
+     * @param groupCode the 6-character group invitation code
+     * @param memberName the user's chosen display name in the group
+     * @return Result containing the updated GroupSnapshot on success, or failure reason
+     */
     public Result<GroupSnapshot> joinGroup(String groupCode, String memberName) {
         try {
             Map<String, Object> payload = basePayload();
@@ -187,6 +250,13 @@ public class ServerConnection {
         }
     }
 
+    /**
+     * requests the current snapshot of members and bills for the specified group
+     *
+     * @param groupId the ID of the group to query
+     * @param groupCode the current group code for authorization
+     * @return Result containing the GroupSnapshot on success, or failure reason
+     */
     public Result<GroupSnapshot> getGroup(long groupId, String groupCode) {
         try {
             Map<String, Object> payload = groupPayload(groupId, groupCode);
@@ -208,6 +278,13 @@ public class ServerConnection {
         }
     }
 
+    /**
+     * sends a request from the group owner to rename the specified group
+     *
+     * @param groupId the ID of the group to rename
+     * @param newName the new group name
+     * @return Result indicating success or failure reason
+     */
     public Result<Void> renameGroup(long groupId, String newName) {
         try {
             Map<String, Object> payload = groupPayload(groupId, null);
@@ -229,6 +306,12 @@ public class ServerConnection {
         }
     }
 
+    /**
+     * sends a request from the group owner to generate a new invitation code for the group
+     *
+     * @param groupId the ID of the group
+     * @return Result containing the new group code on success, or failure reason
+     */
     public Result<String> generateNewCode(long groupId) {
         try {
             Map<String, Object> payload = groupPayload(groupId, null);
@@ -248,6 +331,12 @@ public class ServerConnection {
         }
     }
 
+    /**
+     * sends a request for the authenticated user to leave the specified group
+     *
+     * @param groupId the ID of the group to leave
+     * @return Result indicating success or failure reason
+     */
     public Result<Void> leaveGroup(long groupId) {
         try {
             Map<String, Object> payload = groupPayload(groupId, null);
@@ -267,6 +356,13 @@ public class ServerConnection {
         }
     }
 
+    /**
+     * sends a request to create a new shared bill within the specified group
+     *
+     * @param groupId the ID of the group where the bill is created
+     * @param bill the NewBill descriptor containing amount, weights, and date
+     * @return Result containing the recorded bill ID on success, or failure reason
+     */
     public Result<Long> createBill(long groupId, NewBill bill) {
         try {
             Map<String, Object> payload = groupPayload(groupId, null);
@@ -294,6 +390,14 @@ public class ServerConnection {
         }
     }
 
+    /**
+     * sends a request from the bill owner to update or clear the suggested payback date of a bill
+     *
+     * @param groupId the ID of the group containing the bill
+     * @param billId the ID of the bill being updated
+     * @param newDate the new suggested payback date or null to clear
+     * @return Result indicating success or failure reason
+     */
     public Result<Void> changeSuggestedDate(long groupId, long billId, LocalDate newDate) {
         try {
             Map<String, Object> payload = groupPayload(groupId, null);
@@ -316,6 +420,14 @@ public class ServerConnection {
         }
     }
 
+    /**
+     * sends a request from the bill owner to confirm that a member has paid their share
+     *
+     * @param groupId the ID of the group containing the bill
+     * @param billId the ID of the bill
+     * @param memberName the name of the member whose share is confirmed
+     * @return Result indicating success or failure reason
+     */
     public Result<Void> confirmPayment(long groupId, long billId, String memberName) {
         try {
             Map<String, Object> payload = groupPayload(groupId, null);
@@ -338,6 +450,13 @@ public class ServerConnection {
         }
     }
 
+    /**
+     * sends a request to permanently delete the specified bill
+     *
+     * @param groupId the ID of the group containing the bill
+     * @param billId the ID of the bill to cancel
+     * @return Result indicating success or failure reason
+     */
     public Result<Void> cancelBill(long groupId, long billId) {
         try {
             Map<String, Object> payload = groupPayload(groupId, null);
@@ -359,6 +478,12 @@ public class ServerConnection {
         }
     }
 
+    /**
+     * sends a request from the group owner to permanently cancel all bills in the group
+     *
+     * @param groupId the ID of the group whose bills will be deleted
+     * @return Result indicating success or failure reason
+     */
     public Result<Void> cancelAllBills(long groupId) {
         try {
             Map<String, Object> payload = groupPayload(groupId, null);
@@ -378,6 +503,12 @@ public class ServerConnection {
         }
     }
 
+    /**
+     * deserializes a map of group snapshot properties into a GroupSnapshot value object
+     *
+     * @param data the raw map of properties parsed from server JSON
+     * @return populated GroupSnapshot object
+     */
     private GroupSnapshot parseSnapshot(Map<String, Object> data) {
         long gid = ((Number) data.get("groupId")).longValue();
         String gname = (String) data.get("groupName");
